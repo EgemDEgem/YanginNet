@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>yangıNet — Orman Yangını Erken Tespit Sistemi</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root{
+  --bg-void:#0B1310;
+  --bg-panel:#121C16;
+  --bg-panel-raised:#1A2620;
+  --line-contour:#26352C;
+  --line-contour-soft:#1E2A23;
+  --text-primary:#ECE7DC;
+  --text-muted:#8A9A8D;
+  --text-dim:#5C6B61;
+  --state-normal:#4F7A5C;
+  --state-normal-bg:rgba(79,122,92,0.12);
+  --state-warning:#E8A33D;
+  --state-warning-bg:rgba(232,163,61,0.12);
+  --state-critical:#E8472B;
+  --state-critical-glow:#FF6B35;
+  --state-critical-bg:rgba(232,71,43,0.14);
+  --radius-sm:3px;
+  --radius-md:6px;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bg-void);
+  color:var(--text-primary);
+  font-family:'Inter',sans-serif;
+  min-height:100vh;
+  background-image:
+    radial-gradient(ellipse at 20% 0%, rgba(79,122,92,0.06), transparent 50%),
+    radial-gradient(ellipse at 90% 100%, rgba(232,71,43,0.04), transparent 50%);
+}
+
+.mono{font-family:'JetBrains Mono',monospace;}
+.display{font-family:'Space Grotesk',sans-serif;}
+
+a{color:inherit;}
+button{font-family:inherit;cursor:pointer;}
+:focus-visible{outline:2px solid var(--state-warning);outline-offset:2px;}
+
+/* ===== Shell ===== */
+.shell{
+  max-width:1320px;
+  margin:0 auto;
+  padding:18px 22px 40px;
+}
+
+/* ===== Top bar ===== */
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:18px;
+  padding:14px 20px;
+  background:var(--bg-panel-raised);
+  border:1px solid var(--line-contour);
+  border-radius:var(--radius-md);
+  margin-bottom:16px;
+  flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-mark{
+  width:34px;height:34px;
+  position:relative;
+  flex-shrink:0;
+}
+.brand-name{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:19px;letter-spacing:0.01em;}
+.brand-sub{font-size:11px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;letter-spacing:0.04em;margin-top:1px;}
+
+.topbar-stats{display:flex;align-items:center;gap:22px;flex-wrap:wrap;}
+.stat-chip{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text-muted);}
+.stat-chip .mono{color:var(--text-primary);font-size:13px;}
+.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.dot.normal{background:var(--state-normal);box-shadow:0 0 6px var(--state-normal);}
+.dot.warning{background:var(--state-warning);box-shadow:0 0 6px var(--state-warning);}
+.dot.critical{background:var(--state-critical);box-shadow:0 0 8px var(--state-critical-glow);animation:pulseDot 1.2s ease-in-out infinite;}
+@keyframes pulseDot{0%,100%{opacity:1;}50%{opacity:0.35;}}
+
+.clock{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-muted);text-align:right;}
+
+/* ===== Main grid ===== */
+.maingrid{
+  display:grid;
+  grid-template-columns:1.85fr 1fr;
+  gap:14px;
+}
+@media (max-width:880px){
+  .maingrid{grid-template-columns:1fr;}
+}
+
+.panel{
+  background:var(--bg-panel);
+  border:1px solid var(--line-contour);
+  border-radius:var(--radius-md);
+  overflow:hidden;
+}
+.panel-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  padding:11px 16px;
+  border-bottom:1px solid var(--line-contour);
+  background:var(--bg-panel-raised);
+}
+.panel-title{
+  font-family:'Space Grotesk',sans-serif;
+  font-weight:600;
+  font-size:12.5px;
+  letter-spacing:0.07em;
+  text-transform:uppercase;
+  color:var(--text-muted);
+}
+.panel-body{padding:14px 16px;}
+
+/* ===== Camera tabs ===== */
+.cam-tabs{
+  display:flex;
+  gap:6px;
+  padding:10px 12px;
+  border-bottom:1px solid var(--line-contour);
+  background:var(--bg-panel-raised);
+  overflow-x:auto;
+}
+.cam-tab{
+  background:transparent;
+  border:1px solid var(--line-contour);
+  color:var(--text-muted);
+  padding:7px 12px;
+  border-radius:var(--radius-sm);
+  font-size:12px;
+  font-family:'JetBrains Mono',monospace;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  white-space:nowrap;
+  transition:border-color 0.15s, color 0.15s;
+}
+.cam-tab:hover{border-color:var(--text-muted);color:var(--text-primary);}
+.cam-tab.active{
+  border-color:var(--text-primary);
+  color:var(--text-primary);
+  background:rgba(236,231,220,0.04);
+}
+
+/* ===== Camera scene ===== */
+.scene-wrap{
+  position:relative;
+  margin:14px 16px 0;
+  border-radius:var(--radius-sm);
+  overflow:hidden;
+  border:1px solid var(--line-contour);
+  aspect-ratio:16/9;
+  background:#0A0F0C;
+}
+.scene{
+  position:absolute;inset:0;
+  transition:background 1.4s ease;
+}
+.scene.normal{background:linear-gradient(180deg,#16241D 0%,#0D1712 55%,#0A0F0C 100%);}
+.scene.warning{background:linear-gradient(180deg,#241D14 0%,#171410 55%,#0A0F0C 100%);}
+.scene.critical{background:linear-gradient(180deg,#2A1410 0%,#1A0F0C 55%,#0A0F0C 100%);}
+
+.ridge{position:absolute;bottom:18%;left:0;width:100%;height:38%;opacity:0.85;}
+.treeline{position:absolute;bottom:0;left:0;width:100%;height:22%;opacity:0.95;}
+
+.glow{
+  position:absolute;
+  border-radius:50%;
+  filter:blur(18px);
+  opacity:0;
+  transition:opacity 1.2s ease;
+  pointer-events:none;
+}
+.scene.warning .glow{opacity:0.55;background:radial-gradient(circle,var(--state-warning),transparent 70%);}
+.scene.critical .glow{opacity:0.85;background:radial-gradient(circle,var(--state-critical-glow),transparent 70%);animation:flicker 1.8s ease-in-out infinite;}
+@keyframes flicker{0%,100%{opacity:0.85;transform:scale(1);}50%{opacity:0.65;transform:scale(0.94);}}
+
+.smoke{
+  position:absolute;
+  width:120px;height:90px;
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(180,180,170,0.5),transparent 70%);
+  filter:blur(10px);
+  opacity:0;
+  transition:opacity 1.4s ease;
+}
+.scene.warning .smoke, .scene.critical .smoke{opacity:0.5;animation:drift 6s ease-in-out infinite;}
+@keyframes drift{0%{transform:translate(0,0);}50%{transform:translate(8px,-10px);}100%{transform:translate(0,0);}}
+
+.reticle{
+  position:absolute;
+  width:96px;height:96px;
+  border:2px solid var(--state-warning);
+  clip-path:polygon(15% 0,85% 0,100% 50%,85% 100%,15% 100%,0 50%);
+  opacity:0;
+  transition:opacity 0.6s ease, border-color 0.6s ease;
+}
+.scene.warning .reticle{opacity:0.9;border-color:var(--state-warning);animation:reticlePulse 1.6s ease-in-out infinite;}
+.scene.critical .reticle{opacity:1;border-color:var(--state-critical-glow);animation:reticlePulse 1s ease-in-out infinite;}
+@keyframes reticlePulse{0%,100%{transform:scale(1);}50%{transform:scale(1.06);}}
+
+.tag{
+  position:absolute;
+  font-family:'JetBrains Mono',monospace;
+  font-size:11px;
+  padding:4px 8px;
+  border-radius:3px;
+  white-space:nowrap;
+  opacity:0;
+  transition:opacity 0.6s ease;
+  transform:translateY(-130%);
+}
+.scene.warning .tag{opacity:1;background:var(--state-warning);color:#1A1306;}
+.scene.critical .tag{opacity:1;background:var(--state-critical);color:#1A0805;}
+
+.scanline{
+  position:absolute;left:0;width:100%;height:2px;
+  background:linear-gradient(90deg,transparent,rgba(236,231,220,0.55),transparent);
+  top:0;
+  animation:scan 4.5s linear infinite;
+  opacity:0.5;
+}
+.scene.critical .scanline{background:linear-gradient(90deg,transparent,rgba(255,107,53,0.7),transparent);animation-duration:2.6s;}
+@keyframes scan{0%{top:0;}100%{top:100%;}}
+
+.live-badge{
+  position:absolute;top:10px;left:10px;
+  display:flex;align-items:center;gap:6px;
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;
+  background:rgba(11,19,16,0.7);
+  padding:4px 8px;border-radius:3px;
+  letter-spacing:0.05em;
+  color:var(--text-muted);
+}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--state-normal);}
+
+.scene-meta{
+  position:absolute;top:10px;right:10px;
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;
+  color:var(--text-dim);
+  background:rgba(11,19,16,0.6);
+  padding:4px 8px;border-radius:3px;
+  text-align:right;
+}
+
+/* ===== Readout strip ===== */
+.readout{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:1px;
+  margin:12px 16px 16px;
+  background:var(--line-contour);
+  border-radius:var(--radius-sm);
+  overflow:hidden;
+}
+.readout-cell{
+  background:var(--bg-panel-raised);
+  padding:10px 14px;
+}
+.readout-label{font-size:10px;color:var(--text-dim);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:4px;}
+.readout-value{font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:500;}
+.readout-value.state-normal{color:var(--state-normal);}
+.readout-value.state-warning{color:var(--state-warning);}
+.readout-value.state-critical{color:var(--state-critical-glow);}
+.readout-sub{font-size:10.5px;color:var(--text-dim);margin-top:2px;font-family:'JetBrains Mono',monospace;}
+.wind-arrow{
+  display:inline-block;
+  margin-right:6px;
+  transition:transform 0.9s ease;
+}
+
+/* ===== Sidebar: alert log ===== */
+.sidebar-stack{display:flex;flex-direction:column;gap:14px;}
+
+.log-list{max-height:300px;overflow-y:auto;}
+.log-item{
+  display:flex;
+  gap:10px;
+  padding:10px 16px;
+  border-bottom:1px solid var(--line-contour-soft);
+  font-size:12.5px;
+  cursor:pointer;
+  transition:background 0.15s;
+}
+.log-item:hover{background:var(--bg-panel-raised);}
+.log-item:last-child{border-bottom:none;}
+.log-time{font-family:'JetBrains Mono',monospace;color:var(--text-dim);flex-shrink:0;font-size:11.5px;padding-top:1px;}
+.log-marker{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:4px;}
+.log-marker.normal{background:var(--state-normal);}
+.log-marker.warning{background:var(--state-warning);}
+.log-marker.critical{background:var(--state-critical-glow);}
+.log-text{color:var(--text-primary);}
+.log-text b{font-weight:600;}
+.log-sub{color:var(--text-muted);font-size:11.5px;margin-top:1px;}
+
+.empty-log{padding:20px 16px;color:var(--text-dim);font-size:12.5px;}
+
+/* ===== Camera status list ===== */
+.cam-status-list{display:flex;flex-direction:column;}
+.cam-status-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px 16px;
+  border-bottom:1px solid var(--line-contour-soft);
+  font-size:13px;
+}
+.cam-status-row:last-child{border-bottom:none;}
+.cam-status-left{display:flex;align-items:center;gap:9px;}
+.cam-status-label{font-size:11px;font-family:'JetBrains Mono',monospace;padding:2px 7px;border-radius:3px;}
+.cam-status-label.normal{color:var(--state-normal);background:var(--state-normal-bg);}
+.cam-status-label.warning{color:var(--state-warning);background:var(--state-warning-bg);}
+.cam-status-label.critical{color:var(--state-critical-glow);background:var(--state-critical-bg);}
+
+/* ===== Map panel ===== */
+.map-wrap{
+  position:relative;
+  width:100%;
+  aspect-ratio:16/6;
+  background:#0E1712;
+}
+.map-pin{
+  position:absolute;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:4px;
+  transform:translate(-50%,-100%);
+}
+.map-pin-dot{
+  width:11px;height:11px;border-radius:50%;
+  border:2px solid var(--bg-void);
+}
+.map-pin-dot.normal{background:var(--state-normal);}
+.map-pin-dot.warning{background:var(--state-warning);}
+.map-pin-dot.critical{background:var(--state-critical-glow);box-shadow:0 0 10px var(--state-critical-glow);}
+.map-pin-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);white-space:nowrap;background:rgba(11,19,16,0.7);padding:1px 5px;border-radius:2px;}
+.map-radius{
+  position:absolute;
+  border-radius:50%;
+  border:1px solid var(--state-critical-glow);
+  opacity:0;
+  transform:translate(-50%,-50%);
+  animation:radiusPulse 2.4s ease-out infinite;
+}
+@keyframes radiusPulse{0%{width:10px;height:10px;opacity:0.8;}100%{width:140px;height:140px;opacity:0;}}
+
+.spread-cone{
+  fill:var(--state-critical-glow);
+  fill-opacity:0.16;
+  stroke:var(--state-critical-glow);
+  stroke-width:1.4;
+  stroke-opacity:0.75;
+}
+.spread-cone.warning-cone{
+  fill:var(--state-warning);
+  stroke:var(--state-warning);
+}
+.spread-label{
+  font-family:'JetBrains Mono',monospace;
+  font-size:11px;
+  fill:var(--text-primary);
+}
+.spread-label-bg{
+  fill:rgba(11,19,16,0.75);
+}
+.map-legend{
+  font-size:11px;
+  color:var(--text-dim);
+  font-family:'JetBrains Mono',monospace;
+}
+
+/* ===== Footer note ===== */
+.footnote{
+  margin-top:18px;
+  font-size:11.5px;
+  color:var(--text-dim);
+  text-align:center;
+  font-family:'JetBrains Mono',monospace;
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;}
+}
+
+@media (max-width:520px){
+  .readout{grid-template-columns:repeat(2,1fr);}
+  .readout-cell:last-child{grid-column:span 2;}
+  .topbar{flex-direction:column;align-items:flex-start;}
+}
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 34 34" fill="none">
+        <polygon points="17,2 30,9 30,25 17,32 4,25 4,9" stroke="#4F7A5C" stroke-width="1.4" fill="rgba(79,122,92,0.08)"/>
+        <circle cx="17" cy="17" r="5.5" fill="#FF6B35"/>
+        <circle cx="17" cy="17" r="9" stroke="#E8472B" stroke-width="1" fill="none" opacity="0.6"/>
+      </svg>
+      <div>
+        <div class="brand-name">yangıNet</div>
+        <div class="brand-sub">ORMAN YANGINI ERKEN TESPİT SİSTEMİ</div>
+      </div>
+    </div>
+    <div class="topbar-stats">
+      <div class="stat-chip"><span class="dot normal"></span>Aktif kamera: <span class="mono" id="statActive">48</span></div>
+      <div class="stat-chip"><span class="dot warning"></span>Şüpheli: <span class="mono" id="statWarning">0</span></div>
+      <div class="stat-chip"><span class="dot critical"></span>Tespit: <span class="mono" id="statCritical">0</span></div>
+    </div>
+    <div class="clock" id="clock">—</div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="maingrid">
+
+    <!-- LEFT: CAMERA PANEL -->
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Canlı Kamera İzleme</span>
+        <span class="panel-title mono" id="selectedCamMeta" style="text-transform:none;">—</span>
+      </div>
+      <div class="cam-tabs" id="camTabs"></div>
+
+      <div class="scene-wrap" id="sceneWrap">
+        <div class="scene normal" id="scene">
+          <svg class="ridge" viewBox="0 0 400 80" preserveAspectRatio="none">
+            <polygon points="0,80 0,40 60,15 130,38 190,10 260,34 330,18 400,42 400,80" fill="#0F1B14"/>
+          </svg>
+          <svg class="treeline" viewBox="0 0 400 50" preserveAspectRatio="none">
+            <g fill="#0A130E">
+              <polygon points="10,50 18,20 26,50"/>
+              <polygon points="30,50 40,12 50,50"/>
+              <polygon points="55,50 62,28 69,50"/>
+              <polygon points="75,50 86,8 97,50"/>
+              <polygon points="100,50 108,24 116,50"/>
+              <polygon points="125,50 136,10 147,50"/>
+              <polygon points="150,50 158,26 166,50"/>
+              <polygon points="170,50 181,6 192,50"/>
+              <polygon points="195,50 203,22 211,50"/>
+              <polygon points="215,50 226,14 237,50"/>
+              <polygon points="240,50 248,28 256,50"/>
+              <polygon points="260,50 271,8 282,50"/>
+              <polygon points="285,50 293,24 301,50"/>
+              <polygon points="305,50 316,12 327,50"/>
+              <polygon points="330,50 338,26 346,50"/>
+              <polygon points="350,50 361,6 372,50"/>
+              <polygon points="375,50 384,22 393,50"/>
+            </g>
+          </svg>
+          <div class="glow" id="sceneGlow" style="width:160px;height:160px;left:58%;top:42%;"></div>
+          <div class="smoke" style="left:55%;top:18%;"></div>
+          <div class="reticle" id="sceneReticle" style="left:50%;top:36%;"></div>
+          <div class="tag" id="sceneTag" style="left:50%;top:36%;">YANGIN %0 GÜVEN</div>
+          <div class="scanline"></div>
+        </div>
+        <div class="live-badge"><span class="live-dot"></span>CANLI</div>
+        <div class="scene-meta mono" id="sceneMeta">36.97N 28.68E</div>
+      </div>
+
+      <div class="readout" id="readout"></div>
+    </div>
+
+    <!-- RIGHT: SIDEBAR -->
+    <div class="sidebar-stack">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Canlı Olay Kaydı</span>
+        </div>
+        <div class="log-list" id="logList">
+          <div class="empty-log">Henüz olay kaydı yok. Sistem ormanı taramaya devam ediyor.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Kamera Durumu</span>
+        </div>
+        <div class="cam-status-list" id="camStatusList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP PANEL -->
+  <div class="panel" style="margin-top:14px;">
+    <div class="panel-head">
+      <span class="panel-title">Kamera Ağı — Topografik Konum Haritası</span>
+      <span class="map-legend">Koni: rüzgara bağlı tahmini ilerleyiş yönü</span>
+    </div>
+    <div class="map-wrap" id="mapWrap">
+      <svg width="100%" height="100%" viewBox="0 0 800 300" preserveAspectRatio="none" style="position:absolute;inset:0;">
+        <defs>
+          <pattern id="contour" width="800" height="300" patternUnits="userSpaceOnUse">
+            <path d="M0,260 C150,230 250,280 400,250 C550,220 650,270 800,240" stroke="#1E2A23" stroke-width="1" fill="none"/>
+            <path d="M0,200 C150,170 250,220 400,190 C550,160 650,210 800,180" stroke="#1E2A23" stroke-width="1" fill="none"/>
+            <path d="M0,140 C150,110 250,160 400,130 C550,100 650,150 800,120" stroke="#1E2A23" stroke-width="1" fill="none"/>
+            <path d="M0,80 C150,50 250,100 400,70 C550,40 650,90 800,60" stroke="#1E2A23" stroke-width="1" fill="none"/>
+          </pattern>
+        </defs>
+        <rect width="800" height="300" fill="url(#contour)"/>
+      </svg>
+      <svg width="100%" height="100%" viewBox="0 0 800 300" preserveAspectRatio="none" style="position:absolute;inset:0;" id="mapCones"></svg>
+      <div id="mapPins"></div>
+    </div>
+  </div>
+
+  <div class="footnote">yangıNet — Ege Çağan Yıldız · veriler simülasyon amaçlıdır</div>
+
+
+</div>
+
+<script>
+const CAMERAS = [
+  {id:'kam01', name:'Köyceğiz Gölü Sırtı', short:'Kam 01', coord:'36.97N 28.68E', mapX:140, mapY:80},
+  {id:'kam02', name:'Sandras Dağı', short:'Kam 02', coord:'36.85N 29.05E', mapX:330, mapY:150},
+  {id:'kam03', name:'Dalaman Ormanı', short:'Kam 03', coord:'36.77N 28.80E', mapX:520, mapY:60},
+  {id:'kam04', name:'Ekincik Yamacı', short:'Kam 04', coord:'36.82N 28.63E', mapX:660, mapY:200},
+];
+const TOTAL_ACTIVE_CAMERAS = 48;
+
+const state = {};
+CAMERAS.forEach(c => {
+  state[c.id] = {
+    status:'normal', confidence:0, smoke:Math.round(Math.random()*8),
+    wind:(8+Math.random()*10).toFixed(1), humidity:Math.round(35+Math.random()*30),
+    windDir:Math.floor(Math.random()*360),
+    sinceWarning:0
+  };
+});
+
+let selected = CAMERAS[0].id;
+const logs = [];
+
+function fmtTime(d){
+  return d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+function renderClock(){
+  document.getElementById('clock').textContent = new Date().toLocaleString('tr-TR',{
+    day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'
+  });
+}
+
+function statusLabel(s){
+  return s==='critical' ? 'YANGIN TESPİT EDİLDİ' : s==='warning' ? 'ŞÜPHELİ DUMAN' : 'İZLENİYOR';
+}
+
+const COMPASS = ['K','KD','D','GD','G','GB','B','KB'];
+function degToCompass(deg){
+  return COMPASS[Math.round(((deg%360)+360)%360/45) % 8];
+}
+function spreadRate(s){
+  return (s.wind * 0.15).toFixed(1);
+}
+
+function renderTabs(){
+  const el = document.getElementById('camTabs');
+  el.innerHTML = '';
+  CAMERAS.forEach(c=>{
+    const s = state[c.id];
+    const btn = document.createElement('button');
+    btn.className = 'cam-tab' + (c.id===selected ? ' active' : '');
+    btn.innerHTML = `<span class="dot ${s.status}"></span>${c.short}`;
+    btn.onclick = () => { selected = c.id; renderAll(); };
+    el.appendChild(btn);
+  });
+}
+
+function renderScene(){
+  const cam = CAMERAS.find(c=>c.id===selected);
+  const s = state[selected];
+  const scene = document.getElementById('scene');
+  scene.className = 'scene ' + s.status;
+  document.getElementById('sceneMeta').textContent = cam.coord;
+  document.getElementById('selectedCamMeta').textContent = cam.name;
+  const tag = document.getElementById('sceneTag');
+  tag.textContent = s.status==='critical' ? `YANGIN %${s.confidence} GÜVEN` :
+                     s.status==='warning' ? `ŞÜPHELİ DUMAN %${s.confidence} GÜVEN` : '';
+}
+
+function renderReadout(){
+  const s = state[selected];
+  const cls = 'state-'+s.status;
+  const compass = degToCompass(s.windDir);
+  const isActive = s.status==='warning' || s.status==='critical';
+  document.getElementById('readout').innerHTML = `
+    <div class="readout-cell"><div class="readout-label">Durum</div><div class="readout-value ${cls}">${statusLabel(s.status)}</div></div>
+    <div class="readout-cell"><div class="readout-label">Güven Skoru</div><div class="readout-value ${cls}">%${s.confidence}</div></div>
+    <div class="readout-cell"><div class="readout-label">Duman Yoğunluğu</div><div class="readout-value">%${s.smoke}</div></div>
+    <div class="readout-cell"><div class="readout-label">Rüzgar / Nem</div><div class="readout-value">${s.wind} km/s · %${s.humidity}</div></div>
+    <div class="readout-cell">
+      <div class="readout-label">Tahmini Yayılım Yönü</div>
+      <div class="readout-value ${isActive ? cls : ''}">
+        <span class="wind-arrow" style="transform:rotate(${s.windDir}deg);">↑</span>${compass}
+      </div>
+      <div class="readout-sub">${isActive ? '~'+spreadRate(s)+' km/sa ilerliyor' : 'risk yok'}</div>
+    </div>
+  `;
+}
+
+function renderLogs(){
+  const el = document.getElementById('logList');
+  if(logs.length===0){
+    el.innerHTML = '<div class="empty-log">Henüz olay kaydı yok. Sistem ormanı taramaya devam ediyor.</div>';
+    return;
+  }
+  el.innerHTML = logs.slice(0,30).map(l => `
+    <div class="log-item" data-cam="${l.camId}">
+      <div class="log-marker ${l.status}"></div>
+      <div>
+        <div class="log-time mono">${l.time}</div>
+        <div class="log-text"><b>${l.camName}</b> — ${statusLabel(l.status)}</div>
+        <div class="log-sub mono">Güven %${l.confidence}${l.dir ? ' · Tahmini yön: '+l.dir : ''}</div>
+      </div>
+    </div>
+  `).join('');
+  el.querySelectorAll('.log-item').forEach(item=>{
+    item.onclick = ()=>{ selected = item.dataset.cam; renderAll(); };
+  });
+}
+
+function renderCamStatusList(){
+  const el = document.getElementById('camStatusList');
+  el.innerHTML = CAMERAS.map(c=>{
+    const s = state[c.id];
+    return `
+      <div class="cam-status-row">
+        <div class="cam-status-left"><span class="dot ${s.status}"></span>${c.name}</div>
+        <span class="cam-status-label ${s.status}">${statusLabel(s.status)}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderTopStats(){
+  let w=0, cr=0;
+  CAMERAS.forEach(c=>{
+    if(state[c.id].status==='warning') w++;
+    if(state[c.id].status==='critical') cr++;
+  });
+  document.getElementById('statActive').textContent = TOTAL_ACTIVE_CAMERAS;
+  document.getElementById('statWarning').textContent = w;
+  document.getElementById('statCritical').textContent = cr;
+}
+
+function buildConePath(cx, cy, deg, length, halfAngle){
+  const toRad = a => a*Math.PI/180;
+  const a1 = toRad(deg-halfAngle), a2 = toRad(deg+halfAngle);
+  const x1 = cx + length*Math.sin(a1), y1 = cy - length*Math.cos(a1);
+  const x2 = cx + length*Math.sin(a2), y2 = cy - length*Math.cos(a2);
+  return `M${cx},${cy} L${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)} Z`;
+}
+
+function renderMap(){
+  const el = document.getElementById('mapPins');
+  const cones = document.getElementById('mapCones');
+  el.innerHTML = '';
+  cones.innerHTML = '';
+  CAMERAS.forEach(c=>{
+    const s = state[c.id];
+    const xPct = (c.mapX/800*100).toFixed(2);
+    const yPct = (c.mapY/300*100).toFixed(2);
+
+    if(s.status==='warning' || s.status==='critical'){
+      const rad = s.windDir*Math.PI/180;
+      const length = s.status==='critical' ? 130 : 95;
+      const path = buildConePath(c.mapX, c.mapY, s.windDir, length, 20);
+      const coneEl = document.createElementNS('http://www.w3.org/2000/svg','path');
+      coneEl.setAttribute('d', path);
+      coneEl.setAttribute('class', 'spread-cone' + (s.status==='warning' ? ' warning-cone' : ''));
+      cones.appendChild(coneEl);
+
+      const labelX = c.mapX + (length+22)*Math.sin(rad);
+      const labelY = c.mapY - (length+22)*Math.cos(rad);
+      const compass = degToCompass(s.windDir);
+      const bg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      bg.setAttribute('x', (labelX-13).toFixed(1));
+      bg.setAttribute('y', (labelY-11).toFixed(1));
+      bg.setAttribute('width', 26); bg.setAttribute('height', 16);
+      bg.setAttribute('rx', 3);
+      bg.setAttribute('class','spread-label-bg');
+      cones.appendChild(bg);
+      const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+      label.setAttribute('x', labelX.toFixed(1));
+      label.setAttribute('y', (labelY+3).toFixed(1));
+      label.setAttribute('text-anchor','middle');
+      label.setAttribute('class','spread-label');
+      label.textContent = compass;
+      cones.appendChild(label);
+    }
+
+    const pin = document.createElement('div');
+    pin.className='map-pin';
+    pin.style.left = xPct+'%';
+    pin.style.top = yPct+'%';
+    pin.innerHTML = `<div class="map-pin-label">${c.short}</div><div class="map-pin-dot ${s.status}"></div>`;
+    el.appendChild(pin);
+    if(s.status==='critical'){
+      const r = document.createElement('div');
+      r.className='map-radius';
+      r.style.left = xPct+'%';
+      r.style.top = yPct+'%';
+      el.appendChild(r);
+    }
+  });
+}
+
+function renderAll(){
+  renderTabs();
+  renderScene();
+  renderReadout();
+  renderLogs();
+  renderCamStatusList();
+  renderTopStats();
+  renderMap();
+}
+
+function addLog(camId, status, confidence){
+  const cam = CAMERAS.find(c=>c.id===camId);
+  const dir = (status==='warning' || status==='critical') ? degToCompass(state[camId].windDir) : null;
+  logs.unshift({time:fmtTime(new Date()), camName:cam.name, camId, status, confidence, dir});
+}
+
+// Simulation cycle: randomly escalate one camera, hold, then resolve back to normal.
+function tick(){
+  CAMERAS.forEach(c=>{
+    const s = state[c.id];
+    s.windDir = (s.windDir + (Math.random()*10-5) + 360) % 360;
+  });
+
+  const idle = CAMERAS.filter(c=>state[c.id].status==='normal');
+  if(idle.length && Math.random()<0.5){
+    const cam = idle[Math.floor(Math.random()*idle.length)];
+    const s = state[cam.id];
+    s.status='warning';
+    s.confidence = Math.round(55+Math.random()*20);
+    s.smoke = Math.round(40+Math.random()*30);
+    addLog(cam.id,'warning',s.confidence);
+  }
+
+  CAMERAS.forEach(c=>{
+    const s = state[c.id];
+    if(s.status==='warning'){
+      s.sinceWarning++;
+      if(s.sinceWarning>1 && Math.random()<0.45){
+        s.status='critical';
+        s.confidence = Math.round(85+Math.random()*14);
+        s.smoke = Math.round(75+Math.random()*20);
+        addLog(c.id,'critical',s.confidence);
+      }
+    } else if(s.status==='critical'){
+      s.sinceWarning++;
+      if(s.sinceWarning>3 && Math.random()<0.3){
+        s.status='normal';
+        s.confidence=0;
+        s.smoke=Math.round(Math.random()*8);
+        s.sinceWarning=0;
+        addLog(c.id,'normal',0);
+      }
+    }
+  });
+
+  renderAll();
+}
+
+renderAll();
+renderClock();
+setInterval(renderClock, 1000);
+setInterval(tick, 3200);
+</script>
+
+</body>
+</html>
